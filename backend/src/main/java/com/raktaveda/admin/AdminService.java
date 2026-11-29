@@ -56,9 +56,37 @@ public class AdminService {
     // ---- institutions ----
 
     public List<InstitutionAdminView> listInstitutions(InstitutionStatus status) {
-        String value = status == null ? null : status.name();
-        return jdbc.query(INSTITUTION_SELECT + "WHERE (?::text IS NULL OR status = ?) ORDER BY created_at DESC LIMIT 100",
-                institutionMapper(), value, value);
+        return listInstitutions(status, null, null, null);
+    }
+
+    public List<InstitutionAdminView> listInstitutions(InstitutionStatus status, String source, String q, Integer limit) {
+        String statusVal = status == null ? null : status.name();
+        String sourceVal = source == null || source.isBlank() ? null : source.strip().toUpperCase(java.util.Locale.ROOT);
+        int maxRows = limit == null ? 100 : Math.min(200, Math.max(1, limit));
+        StringBuilder sql = new StringBuilder(INSTITUTION_SELECT).append("WHERE 1=1");
+        List<Object> args = new ArrayList<>();
+        if (statusVal != null) {
+            sql.append(" AND status = ?");
+            args.add(statusVal);
+        }
+        if (sourceVal != null) {
+            sql.append(" AND source = ?");
+            args.add(sourceVal);
+        }
+        if (q != null && !q.isBlank()) {
+            String pat = "%" + q.strip().toLowerCase(java.util.Locale.ROOT) + "%";
+            sql.append("""
+                     AND (lower(name) LIKE ? OR lower(coalesce(city, '')) LIKE ?
+                          OR lower(coalesce(district, '')) LIKE ? OR lower(coalesce(state, '')) LIKE ?
+                          OR lower(licence_number) LIKE ?)
+                    """);
+            for (int i = 0; i < 5; i++) {
+                args.add(pat);
+            }
+        }
+        sql.append(" ORDER BY (CASE WHEN source = 'REGISTERED' THEN 0 ELSE 1 END), (CASE WHEN status = 'PENDING' THEN 0 ELSE 1 END), created_at DESC LIMIT ?");
+        args.add(maxRows);
+        return jdbc.query(sql.toString(), institutionMapper(), args.toArray());
     }
 
     public InstitutionAdminView changeStatus(UUID adminId, UUID institutionId, InstitutionStatus target, String reason) {
@@ -181,17 +209,26 @@ public class AdminService {
 
     private static final String INSTITUTION_SELECT = """
             SELECT id, name, type, licence_number, email, public_phone_enc, emergency_phone_enc, address,
-                   status, status_reason, source, created_at
+                   status, status_reason, source, created_at,
+                   state, district, city, category, service_time, blood_component_available, apheresis, nodal_officer
             FROM institutions\s""";
 
     private RowMapper<InstitutionAdminView> institutionMapper() {
-        return (rs, n) -> new InstitutionAdminView(
-                rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("type"),
-                rs.getString("licence_number"), rs.getString("email"),
-                crypto.decrypt(rs.getString("public_phone_enc"), InstitutionRegistrationService.PUBLIC_PHONE_CONTEXT),
-                crypto.decrypt(rs.getString("emergency_phone_enc"), InstitutionRegistrationService.EMERGENCY_PHONE_CONTEXT),
-                rs.getString("address"), rs.getString("status"), rs.getString("status_reason"),
-                rs.getString("source"), rs.getTimestamp("created_at").toInstant());
+        return (rs, n) -> {
+            String pubEnc = rs.getString("public_phone_enc");
+            String emgEnc = rs.getString("emergency_phone_enc");
+            return new InstitutionAdminView(
+                    rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("type"),
+                    rs.getString("licence_number"), rs.getString("email"),
+                    pubEnc == null ? null : crypto.decrypt(pubEnc, InstitutionRegistrationService.PUBLIC_PHONE_CONTEXT),
+                    emgEnc == null ? null : crypto.decrypt(emgEnc, InstitutionRegistrationService.EMERGENCY_PHONE_CONTEXT),
+                    rs.getString("address"), rs.getString("status"), rs.getString("status_reason"),
+                    rs.getString("source"), rs.getTimestamp("created_at").toInstant(),
+                    rs.getString("state"), rs.getString("district"), rs.getString("city"),
+                    rs.getString("category"), rs.getString("service_time"),
+                    rs.getString("blood_component_available"), rs.getString("apheresis"),
+                    rs.getString("nodal_officer"));
+        };
     }
 
     private static ApiException reportNotFound() {

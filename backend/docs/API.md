@@ -105,14 +105,15 @@ Message keys: `error.assistant.question_required`, `question_too_long`, `rate_li
 Admins get 403. The assistant reads and changes no donor, request, stock or chat data.
 Without `AI_API_KEY` a fake assistant with one fixed reply is used.
 
-### Nearby hospitals and blood banks (map data) (`/api/search`, role USER or INSTITUTION)
-`GET /api/search/institutions/nearby?lat=23.2599&lon=77.4126&radiusKm=10&type=BLOOD_BANK&limit=20`
+### Nearby hospitals, blood banks & directory (`/api/search`, public read, rate-limited)
+- `GET /api/search/institutions/nearby?lat=23.2599&lon=77.4126&radiusKm=10&type=BLOOD_BANK&limit=20` (optional filters: `category`, `component`, `apheresis`, `open24x7`, `q`)
+- `GET /api/search/institutions/directory?state=&district=&city=&category=&component=&apheresis=&open24x7=&q=&page=0&size=24`
+- `GET /api/search/institutions/filters` (totals, state counts, category counts, districts by state)
+- `GET /api/search/institutions/{id}` (full directory details for one institution)
 
-Only `lat` and `lon` are required. `radiusKm` is 1 to 50 (default 10), `type` is HOSPITAL or BLOOD_BANK (default both), `limit` is 1 to 50 (default 20).
-Returns VERIFIED institutions, nearest first, ready for map pins:
-`[{"id","name","type","address","publicPhone","latitude","longitude","distanceKm"}]`.
-Errors: `LOCATION_INVALID`, `RADIUS_INVALID`, `TYPE_INVALID`, `VALIDATION_FAILED` (all 400). Message keys: `error.search.location_invalid`, `radius_invalid`, `type_invalid`. The search rate limit (60 per minute) applies.
-The point you send is not stored. With `RAKTAVEDA_SEED_TEST_DATA=true` the list contains 6 made-up TEST DATA places near Bhopal.
+Only `lat` and `lon` are required for `/nearby`. `radiusKm` is 1 to 50 (default 10), `type` is HOSPITAL or BLOOD_BANK (default both), `limit` is 1 to 50 (default 20).
+Returns VERIFIED institutions with public directory details (including category, service time, components, apheresis, nodal officer, licence info, website, email, helpline, coordinates, and `canChat`).
+By default (`RAKTAVEDA_SEED_BLOOD_BANKS=true`), the 2,823 real blood banks from `blood-banks.csv` are loaded at startup.
 
 ### CSV import
 `POST /api/admin/import/institutions`, multipart form: `file` (CSV) and `dryRun` (default `true`).

@@ -36,8 +36,11 @@ public class AdminController {
     }
 
     @GetMapping("/institutions")
-    public List<InstitutionAdminView> institutions(@RequestParam(required = false) InstitutionStatus status) {
-        return admin.listInstitutions(status);
+    public List<InstitutionAdminView> institutions(@RequestParam(required = false) InstitutionStatus status,
+                                                   @RequestParam(required = false) String source,
+                                                   @RequestParam(required = false) String q,
+                                                   @RequestParam(required = false) Integer limit) {
+        return admin.listInstitutions(status, source, q, limit);
     }
 
     @PostMapping("/institutions/{id}/verify")

@@ -54,14 +54,21 @@ public class TestDataSeeder implements ApplicationRunner {
     private final JdbcTemplate jdbc;
     private final CryptoService crypto;
     private final DonorProfileService profiles;
+    private final boolean seedTestInstitutions;
 
-    public TestDataSeeder(RaktavedaProperties props, InstitutionCsvImportService importer, JdbcTemplate jdbc,
-                          CryptoService crypto, DonorProfileService profiles) {
+    public TestDataSeeder(
+            RaktavedaProperties props,
+            InstitutionCsvImportService importer,
+            JdbcTemplate jdbc,
+            CryptoService crypto,
+            DonorProfileService profiles,
+            @org.springframework.beans.factory.annotation.Value("${raktaveda.seed.test-institutions:false}") boolean seedTestInstitutions) {
         this.props = props;
         this.importer = importer;
         this.jdbc = jdbc;
         this.crypto = crypto;
         this.profiles = profiles;
+        this.seedTestInstitutions = seedTestInstitutions;
     }
 
     @Override
@@ -70,19 +77,23 @@ public class TestDataSeeder implements ApplicationRunner {
             throw new IllegalStateException(
                     "TEST DATA must never be loaded on a real server (RAKTAVEDA_REQUIRE_HTTPS=true). Turn RAKTAVEDA_SEED_TEST_DATA off.");
         }
-        byte[] csv;
-        try (InputStream in = new ClassPathResource("seed/test-institutions.csv").getInputStream()) {
-            csv = in.readAllBytes();
-        }
-        ImportReport report = importer.run(null, csv, false);
-        if (report.invalidRows() > 0) {
-            throw new IllegalStateException("The built-in test data file has invalid rows. This is a bug.");
+        int importedInstitutions = 0;
+        if (seedTestInstitutions) {
+            byte[] csv;
+            try (InputStream in = new ClassPathResource("seed/test-institutions.csv").getInputStream()) {
+                csv = in.readAllBytes();
+            }
+            ImportReport report = importer.run(null, csv, false);
+            if (report.invalidRows() > 0) {
+                throw new IllegalStateException("The built-in test data file has invalid rows. This is a bug.");
+            }
+            importedInstitutions = report.importedRows();
         }
         for (TestDonor donor : DONORS) {
             seedDonor(donor);
         }
-        log.warn("TEST DATA loaded: {} new institutions, {} test donors. Do not use on a real server.",
-                report.importedRows(), DONORS.size());
+        log.warn("TEST DATA loaded: {} test institutions, {} test donors. Do not use on a real server.",
+                importedInstitutions, DONORS.size());
     }
 
     private void seedDonor(TestDonor donor) {

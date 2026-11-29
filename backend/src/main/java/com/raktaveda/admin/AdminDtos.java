@@ -19,7 +19,10 @@ public final class AdminDtos {
     /** The phone numbers are here so the admin can phone the institution to check its licence. */
     public record InstitutionAdminView(UUID id, String name, String type, String licenceNumber, String email,
                                        String publicPhone, String emergencyPhone, String address, String status,
-                                       String statusReason, String source, Instant createdAt) {
+                                       String statusReason, String source, Instant createdAt,
+                                       String state, String district, String city, String category,
+                                       String serviceTime, String bloodComponentAvailable, String apheresis,
+                                       String nodalOfficer) {
         @Override
         public String toString() {
             return "InstitutionAdminView[redacted]"; // never print phone numbers or emails by accident

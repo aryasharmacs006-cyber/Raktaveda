@@ -7,11 +7,6 @@ import com.raktaveda.dataimport.ImportDtos.ImportReport;
 import com.raktaveda.dataimport.ImportDtos.RowResult;
 import com.raktaveda.dataimport.InstitutionRowValidator.ParsedRow;
 import com.raktaveda.institution.InstitutionRegistrationService;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CharsetDecoder;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -44,8 +39,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class InstitutionCsvImportService {
 
-    public static final int MAX_BYTES = 1_048_576;
-    public static final int MAX_ROWS = 2000;
+    public static final int MAX_BYTES = 2_097_152;
+    public static final int MAX_ROWS = 5000;
 
     private static final Set<String> REQUIRED = Set.of("name", "type", "licence_number", "public_phone",
             "emergency_phone", "latitude", "longitude");
@@ -59,12 +54,15 @@ public class InstitutionCsvImportService {
     private final TransactionTemplate tx;
     private final CryptoService crypto;
     private final AuditService audit;
+    private final BloodBankDirectorySeeder directorySeeder;
 
-    public InstitutionCsvImportService(JdbcTemplate jdbc, TransactionTemplate tx, CryptoService crypto, AuditService audit) {
+    public InstitutionCsvImportService(JdbcTemplate jdbc, TransactionTemplate tx, CryptoService crypto,
+                                       AuditService audit, BloodBankDirectorySeeder directorySeeder) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.crypto = crypto;
         this.audit = audit;
+        this.directorySeeder = directorySeeder;
     }
 
     /** adminId is null when the system itself loads the test data. */
@@ -77,19 +75,23 @@ public class InstitutionCsvImportService {
         }
         List<List<String>> rows;
         try {
-            rows = CsvParser.parse(decode(bytes));
+            rows = CsvParser.parse(BloodBankCsvCatalog.decode(bytes));
         } catch (IllegalArgumentException e) {
             throw bad("IMPORT_MALFORMED", "error.import.malformed");
         }
         if (rows.size() < 2) {
             throw bad("IMPORT_EMPTY", "error.import.empty");
         }
+        if (rows.size() - 1 > MAX_ROWS) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "IMPORT_TOO_LARGE", "error.import.too_large");
+        }
+        List<String> directoryHeader = BloodBankCsvCatalog.normalizeHeaders(rows.get(0));
+        if (BloodBankCsvCatalog.isDirectoryHeader(directoryHeader)) {
+            return runDirectoryCsv(adminId, rows, directoryHeader, dryRun);
+        }
         List<String> header = rows.get(0).stream().map(h -> h.strip().toLowerCase(Locale.ROOT)).toList();
         if (!header.containsAll(REQUIRED) || !ALLOWED.containsAll(header) || new HashSet<>(header).size() != header.size()) {
             throw bad("IMPORT_HEADER_INVALID", "error.import.header_invalid");
-        }
-        if (rows.size() - 1 > MAX_ROWS) {
-            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "IMPORT_TOO_LARGE", "error.import.too_large");
         }
 
         List<RowResult> results = new ArrayList<>();
@@ -187,16 +189,58 @@ public class InstitutionCsvImportService {
         }
     }
 
-    /** Strict UTF-8: a file in another encoding is refused instead of being silently garbled. */
-    private static String decode(byte[] bytes) {
-        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT);
-        try {
-            return decoder.decode(ByteBuffer.wrap(bytes)).toString();
-        } catch (CharacterCodingException e) {
-            throw bad("IMPORT_ENCODING", "error.import.encoding");
+    private ImportReport runDirectoryCsv(UUID adminId, List<List<String>> rows, List<String> headers, boolean dryRun) {
+        List<RowResult> results = new ArrayList<>();
+        List<BloodBankCsvCatalog.BloodBankRecord> records = new ArrayList<>();
+        Set<Integer> existingSrNos = new HashSet<>(
+                jdbc.queryForList("SELECT sr_no FROM institutions WHERE sr_no IS NOT NULL", Integer.class));
+        int invalid = 0;
+        int duplicates = 0;
+        int newRows = 0;
+
+        for (int i = 1; i < rows.size(); i++) {
+            int rowNumber = i + 1;
+            List<String> cells = rows.get(i);
+            if (cells.size() != headers.size()) {
+                results.add(new RowResult(rowNumber, "INVALID", List.of("import.row.column_count")));
+                invalid++;
+                continue;
+            }
+            Map<String, String> byName = new HashMap<>(headers.size() * 2);
+            for (int c = 0; c < headers.size(); c++) {
+                byName.put(headers.get(c), cells.get(c));
+            }
+            var parsed = BloodBankCsvCatalog.parseRow(byName, i);
+            if (parsed.isEmpty()) {
+                results.add(new RowResult(rowNumber, "INVALID", List.of("import.row.name_invalid")));
+                invalid++;
+                continue;
+            }
+            var rec = parsed.get();
+            records.add(rec);
+            if (existingSrNos.contains(rec.srNo())) {
+                results.add(new RowResult(rowNumber, "DUPLICATE", List.of("import.row.duplicate_existing")));
+                duplicates++;
+            } else {
+                results.add(new RowResult(rowNumber, dryRun ? "NEW" : "IMPORTED", List.of()));
+                newRows++;
+            }
         }
+        int total = rows.size() - 1;
+        int imported = 0;
+        String outcome;
+        if (dryRun) {
+            outcome = "import.outcome.dry_run";
+        } else if (invalid > 0) {
+            outcome = "import.outcome.blocked_by_invalid_rows";
+        } else {
+            directorySeeder.upsertBatch(records);
+            imported = newRows;
+            outcome = "import.outcome.imported";
+        }
+        audit.record(adminId == null ? "SYSTEM" : "ADMIN", adminId, dryRun ? "IMPORT_DRY_RUN" : "INSTITUTIONS_IMPORTED",
+                "INSTITUTION", null, "new=" + newRows + " duplicate=" + duplicates + " invalid=" + invalid + " imported=" + imported);
+        return new ImportReport(dryRun, outcome, total, newRows, duplicates, invalid, imported, results);
     }
 
     private static ApiException bad(String code, String key) {

@@ -76,6 +76,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/user/otp/request", "/api/auth/user/otp/verify",
                                 "/api/auth/institution/register", "/api/auth/institution/login",
                                 "/api/auth/admin/login", "/api/auth/second-step/verify").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/search/institutions/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         // The WebSocket handshake cannot carry our token header. The token is checked on the
                         // STOMP CONNECT frame instead (see StompAuthInterceptor), and origins are checked in WebSocketConfig.

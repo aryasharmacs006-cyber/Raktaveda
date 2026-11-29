@@ -9,7 +9,7 @@ Raktaveda connects people who need blood with blood donors, hospitals and blood 
 - **Donors and families:** phone + one-time code login, donor profile, eligibility estimate, "Available now" with location.
 - **Emergency requests:** blood group, component, units, urgency and location. Compatible donors are counted within 5, 10 and 25 km.
 - **Donor responses:** donors accept or decline. A requester sees a masked contact until the donor accepts.
-- **Find blood:** hospitals and blood banks near you on a map, sorted by distance, with call and directions buttons.
+- **Find blood:** 2,823 real blood banks from `blood-banks.csv` (plus verified registered hospitals/blood banks) searchable near you on a map or across all 36 States/UTs by name, city, district, category (Government, Charity, Private), 24×7 availability, blood components, apheresis, nodal officer, licence details, call and directions.
 - **Institutions:** registration with licence details, email and password login with a second-step code, and verification by an administrator.
 - **Chat:** real-time messages (WebSocket) between a user and a verified institution, with reporting.
 - **Rakta assistant:** short answers about donating and using the app. Phone numbers and emails are removed from questions, and questions and answers are not stored.
@@ -63,7 +63,8 @@ raktaveda/
    - `RAKTAVEDA_DB_PASSWORD`: any password for the local database
    - `RAKTAVEDA_DATA_KEY`: a secret key for encrypting phone numbers (keep it private)
    - `OTP_DEV_MODE=true`: shows login codes on screen instead of sending SMS (development only)
-   - `RAKTAVEDA_SEED_TEST_DATA=true`: loads TEST DATA donors and hospitals
+   - `RAKTAVEDA_SEED_BLOOD_BANKS=true` (default): loads the 2,823 real blood banks from `blood-banks.csv` on startup
+   - `RAKTAVEDA_SEED_TEST_DATA=true` (optional): loads 3 fictional TEST DATA donors (`+15555550121`..`0123`) for local login testing
    - `RAKTAVEDA_ADMIN_EMAIL` and `RAKTAVEDA_ADMIN_PASSWORD`: the administrator account (password 12+ characters)
    - `AI_API_KEY` (optional): without it, the assistant uses a built-in fallback
 2. Start the database:

@@ -143,9 +143,27 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand);b
 .res{display:flex;gap:14px;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--surface);cursor:pointer;transition:border-color .15s}
 .res:hover,.res.on{border-color:var(--brand)}
 .res .ic{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--tint);color:var(--brand);font-weight:800}.res .ic.bank{background:var(--tealtint);color:var(--teal)}
-.list{display:grid;gap:10px;max-height:520px;overflow:auto;padding-right:4px}
-.find-grid{display:grid;grid-template-columns:360px 1fr;gap:18px}
-@media(max-width:900px){.find-grid{grid-template-columns:1fr}.map{height:380px}.list{max-height:none}}
+.list{display:grid;gap:10px;max-height:580px;overflow:auto;padding-right:4px}
+.find-grid{display:grid;grid-template-columns:400px 1fr;gap:18px}
+@media(max-width:960px){.find-grid{grid-template-columns:1fr}.map{height:380px}.list{max-height:none}}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface2);font-size:.84rem;font-weight:600;cursor:pointer;color:var(--muted);transition:all .15s}
+.chip:hover{border-color:var(--brand);color:var(--ink)}
+.chip.on{background:var(--tint);border-color:var(--brand);color:var(--brand)}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.badge{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:.73rem;font-weight:700;background:var(--surface2);color:var(--muted);border:1px solid var(--line)}
+.badge.ok{background:var(--tealtint);color:var(--teal);border-color:transparent}
+.badge.brand{background:var(--tint);color:var(--brand);border-color:transparent}
+.badge.warn{background:var(--ambertint);color:var(--amber);border-color:transparent}
+.modal.wide{max-width:720px}
+.kv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:12px}
+.kv{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kv b{display:block;font-size:.74rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:4px}
+.stats-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.stat-box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.stat-box strong{display:block;font:700 1.65rem var(--display);color:var(--brand)}
+.filter-bar{display:grid;gap:12px;margin-bottom:16px}
+.filter-row{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:10px}
+@media(max-width:860px){.filter-row{grid-template-columns:1fr}}
 /* board */
 .ticket{position:relative;display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 18px 16px 24px;overflow:hidden}
 .ticket::before{content:"";position:absolute;left:0;top:0;bottom:0;width:7px;background:var(--line)}
@@ -327,7 +345,7 @@ function setSession(tok,role,inst){S.token=tok||null;S.role=role||null;S.inst=in
 
 /* ============ UI PIECES ============ */
 function toast(msg,bad){const d=document.createElement('div');d.className='toast'+(bad?' bad':'');d.textContent=msg;$('#toasts').append(d);setTimeout(()=>d.remove(),4200)}
-function modal(content){const r=$('#modal-root');mount(r,html`<div class="overlay" data-act="closeModalBg"><div class="modal" role="dialog" aria-modal="true">${content}</div></div>`)}
+function modal(content,wide){const r=$('#modal-root');mount(r,html`<div class="overlay" data-act="closeModalBg"><div class="modal ${wide?'wide':''}" role="dialog" aria-modal="true">${content}</div></div>`)}
 const closeModal=()=>{$('#modal-root').innerHTML=''};
 function confirmBox(title,text,okLabel){return new Promise(res=>{modal(html`<h3>${title}</h3><p class="muted">${text}</p><div class="row" style="justify-content:flex-end"><button class="btn ghost" data-act="mNo">Cancel</button><button class="btn primary" data-act="mYes">${okLabel||'Confirm'}</button></div>`);acts.mYes=()=>{closeModal();res(true)};acts.mNo=()=>{closeModal();res(false)}})}
 function askText(title,label,okLabel,opt){return new Promise(res=>{modal(html`<h3>${title}</h3><form data-form="askText"><label class="f">${label}</label><textarea id="askv" rows="3" maxlength="300" ${opt?'':'required'}></textarea><div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn ghost" data-act="mNo">Cancel</button><button class="btn primary">${okLabel}</button></div></form>`);forms.askText=()=>{const v=$('#askv').value.trim();closeModal();res(v)};acts.mNo=()=>{closeModal();res(null)}})}
@@ -424,6 +442,162 @@ const heroArt=()=>raw(`<svg viewBox="0 0 400 400" role="img" aria-label="Blood d
 <path class="ecg" d="M110 262h52l22-46 34 96 26-62 14 12h32" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
 const roleArt=raw('<svg class="bgart" viewBox="0 0 100 100"><path d="M50 4C50 4 18 40 18 64a32 32 0 0 0 64 0C82 40 50 4 50 4z" fill="#fff"/></svg>');
 
+/* ============ BLOOD BANK DIRECTORY ENGINE (API + offline blood-banks.json fallback) ============ */
+const DIR={cache:null,filters:null,mode:'api'};
+const hav=(a,b,c,d)=>{const R=6371,r=x=>x*Math.PI/180,dl=r(c-a),dn=r(d-b);const s=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.min(1,Math.sqrt(s)))};
+const is247=r=>/24\s*x?\s*7|24\s*hrs|24\s*hours/i.test(r.serviceTime||'');
+async function loadOfflineBanks(){
+  if(DIR.cache)return DIR.cache;
+  const r=await fetch('./blood-banks.json');
+  if(!r.ok)throw new Error('Could not load blood-banks.json');
+  DIR.cache=await r.json();DIR.mode='offline';return DIR.cache;
+}
+function filterOffline(rows,o={}){
+  const q=(o.q||'').trim().toLowerCase();
+  const st=(o.state||'').trim().toLowerCase();
+  const di=(o.district||'').trim().toLowerCase();
+  const cat=(o.category||'').trim().toLowerCase();
+  const ty=(o.type||'').trim().toUpperCase();
+  return rows.filter(r=>{
+    if(ty&&r.type!==ty)return false;
+    if(st&&(r.state||'').toLowerCase()!==st)return false;
+    if(di&&(r.district||'').toLowerCase()!==di)return false;
+    if(cat&&(r.category||'').toLowerCase()!==cat)return false;
+    if(o.component&&(r.bloodComponentAvailable||'').toUpperCase()!=='YES')return false;
+    if(o.apheresis&&(r.apheresis||'').toUpperCase()!=='YES')return false;
+    if(o.open24x7&&!is247(r))return false;
+    if(o.hasCoordinates===true&&!(r.hasCoordinates&&r.latitude!=null&&r.longitude!=null))return false;
+    if(q){
+      const hay=[r.name,r.city,r.district,r.state,r.address,r.pincode,r.licenceNumber,r.category].join(' ').toLowerCase();
+      if(!hay.includes(q))return false;
+    }
+    return true;
+  });
+}
+async function dirFilters(){
+  if(DIR.filters&&DIR.mode==='api')return DIR.filters;
+  try{
+    const f=await api('/api/search/institutions/filters',{auth:false});
+    DIR.mode='api';DIR.filters=f;return f;
+  }catch(e){
+    if(e instanceof ApiError&&e.status!==0)throw e;
+    const rows=await loadOfflineBanks();
+    const sm={},cm={},dm={};let geo=0,o24=0,comp=0,aph=0;
+    rows.forEach(r=>{
+      if(r.hasCoordinates)geo++;
+      if(is247(r))o24++;
+      if(r.bloodComponentAvailable==='YES')comp++;
+      if(r.apheresis==='YES')aph++;
+      if(r.state){sm[r.state]=(sm[r.state]||0)+1;if(r.district){dm[r.state]=dm[r.state]||new Set();dm[r.state].add(r.district)}}
+      if(r.category)cm[r.category]=(cm[r.category]||0)+1;
+    });
+    const dbs={};Object.keys(dm).sort().forEach(k=>dbs[k]=[...dm[k]].sort());
+    DIR.filters={totalInstitutions:rows.length,withCoordinates:geo,open24x7:o24,withComponents:comp,withApheresis:aph,
+      states:Object.entries(sm).sort((a,b)=>a[0].localeCompare(b[0])).map(([state,count])=>({state,count})),
+      categories:Object.entries(cm).sort((a,b)=>b[1]-a[1]).map(([category,count])=>({category,count})),
+      districtsByState:dbs};
+    return DIR.filters;
+  }
+}
+async function dirNearby(o){
+  try{
+    const p=new URLSearchParams({lat:o.lat,lon:o.lon,radiusKm:o.radiusKm||10,limit:o.limit||50});
+    ['type','category','q'].forEach(k=>{if(o[k])p.set(k,o[k])});
+    ['component','apheresis','open24x7'].forEach(k=>{if(o[k])p.set(k,'true')});
+    const res=await api('/api/search/institutions/nearby?'+p,{auth:false});
+    DIR.mode='api';return res;
+  }catch(e){
+    if(e instanceof ApiError&&e.status!==0)throw e;
+    const rows=filterOffline(await loadOfflineBanks(),{...o,hasCoordinates:true});
+    const maxR=o.radiusKm||10;
+    return rows.map(r=>({...r,distanceKm:Math.round(hav(o.lat,o.lon,r.latitude,r.longitude)*10)/10}))
+      .filter(r=>r.distanceKm<=maxR)
+      .sort((a,b)=>a.distanceKm-b.distanceKm)
+      .slice(0,o.limit||50);
+  }
+}
+async function dirDirectory(o){
+  try{
+    const p=new URLSearchParams({page:o.page||0,size:o.size||24});
+    ['q','state','district','city','category','type'].forEach(k=>{if(o[k])p.set(k,o[k])});
+    ['component','apheresis','open24x7'].forEach(k=>{if(o[k])p.set(k,'true')});
+    if(o.hasCoordinates===true)p.set('hasCoordinates','true');
+    if(o.lat!=null&&o.lon!=null){p.set('lat',o.lat);p.set('lon',o.lon)}
+    const res=await api('/api/search/institutions/directory?'+p,{auth:false});
+    DIR.mode='api';return res;
+  }catch(e){
+    if(e instanceof ApiError&&e.status!==0)throw e;
+    let rows=filterOffline(await loadOfflineBanks(),o);
+    if(o.lat!=null&&o.lon!=null){
+      rows=rows.map(r=>r.hasCoordinates?({...r,distanceKm:Math.round(hav(o.lat,o.lon,r.latitude,r.longitude)*10)/10}):r)
+        .sort((a,b)=>((a.distanceKm??9e9)-(b.distanceKm??9e9))||a.name.localeCompare(b.name));
+    }else{
+      rows=rows.slice().sort((a,b)=>(a.state||'zzz').localeCompare(b.state||'zzz')||(a.city||'zzz').localeCompare(b.city||'zzz')||a.name.localeCompare(b.name));
+    }
+    const page=o.page||0,size=o.size||24,total=rows.length,totalPages=total?Math.ceil(total/size):0;
+    return {items:rows.slice(page*size,(page+1)*size),total,page,size,totalPages};
+  }
+}
+function showBankDetail(r){
+  const phones=[['Mobile',r.publicPhone],['Contact No',r.contactNo],['Helpline',r.helpline],['Fax',r.fax]].filter(x=>x[1]);
+  const cap=v=>v==='YES'?'Available':v==='NO'?'Not available':'Not specified';
+  const locStr=[r.city,r.district,r.state].filter(Boolean).join(', ')+(r.pincode?' - '+r.pincode:'');
+  modal(html`
+    <div class="row between" style="align-items:flex-start;gap:12px">
+      <div>
+        <div class="badges" style="margin-top:0;margin-bottom:8px">
+          <span class="badge ${r.type==='BLOOD_BANK'?'ok':'brand'}">${nice(r.type)}</span>
+          ${r.category?html`<span class="badge">${r.category}</span>`:''}
+          ${is247(r)?html`<span class="badge ok">24×7</span>`:''}
+          ${r.bloodComponentAvailable==='YES'?html`<span class="badge brand">Blood Components</span>`:''}
+          ${r.apheresis==='YES'?html`<span class="badge warn">Apheresis</span>`:''}
+          ${r.canChat?html`<span class="badge ok">Live Chat Enabled</span>`:''}
+        </div>
+        <h2 style="margin:0 0 4px;font-size:1.45rem">${r.name}</h2>
+        ${locStr?html`<div class="small muted">${locStr}${r.distanceKm!=null?html` · <b>${(+r.distanceKm).toFixed(1)} km away</b>`:''}</div>`:''}
+      </div>
+      <button class="icon-btn" data-act="closeM" aria-label="Close">✕</button>
+    </div>
+
+    <div class="kv-grid">
+      <div class="kv"><b>Address & Location</b>
+        <div>${r.address||'Not listed'}</div>
+        ${r.hasCoordinates?html`<div class="small muted" style="margin-top:6px">Coords: ${r.latitude}, ${r.longitude}</div>`:html`<div class="small muted" style="margin-top:6px">Exact map coordinates not listed in directory</div>`}
+      </div>
+      <div class="kv"><b>Service & Capabilities</b>
+        <div>Hours: <b>${r.serviceTime||'Not specified'}</b></div>
+        <div>Components: <b>${cap(r.bloodComponentAvailable)}</b></div>
+        <div>Apheresis: <b>${cap(r.apheresis)}</b></div>
+      </div>
+      <div class="kv"><b>Contact & Online</b>
+        ${phones.length?phones.map(([k,v])=>html`<div>${k}: ${k==='Fax'?v:html`<a href="tel:${v}">${v}</a>`}</div>`):html`<div class="muted">No phone listed</div>`}
+        ${r.publicEmail?html`<div>Email: <a href="mailto:${r.publicEmail}">${r.publicEmail}</a></div>`:''}
+        ${r.website?html`<div>Website: <a href="${r.website}" target="_blank" rel="noopener">${r.website}</a></div>`:''}
+      </div>
+      <div class="kv"><b>Nodal Officer</b>
+        ${r.nodalOfficer?html`<div><b>${r.nodalOfficer}</b>${r.nodalOfficerQualification?` (${r.nodalOfficerQualification})`:''}</div>`:html`<div class="muted">Not listed</div>`}
+        ${r.nodalOfficerMobile?html`<div>Mobile: <a href="tel:${r.nodalOfficerMobile}">${r.nodalOfficerMobile}</a></div>`:''}
+        ${r.nodalOfficerContact?html`<div>Phone: <a href="tel:${r.nodalOfficerContact}">${r.nodalOfficerContact}</a></div>`:''}
+        ${r.nodalOfficerEmail?html`<div>Email: <a href="mailto:${r.nodalOfficerEmail}">${r.nodalOfficerEmail}</a></div>`:''}
+      </div>
+      <div class="kv"><b>Licence & Registry</b>
+        <div>Licence #: <b>${r.licenceNumber||'Unlisted'}</b></div>
+        ${r.licenseObtainedDate?html`<div>Obtained: ${r.licenseObtainedDate}</div>`:''}
+        ${r.licenseRenewalDate?html`<div>Renewal: ${r.licenseRenewalDate}</div>`:''}
+        ${r.srNo!=null?html`<div class="small muted">Directory Sr No: #${r.srNo}</div>`:''}
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:18px">
+      ${r.publicPhone?html`<a class="btn primary sm" href="tel:${r.publicPhone}">${raw(ico.phone)} Call now</a>`:''}
+      ${r.hasCoordinates?html`<a class="btn ghost sm" target="_blank" rel="noopener" href="${dir(r.latitude,r.longitude)}">Get directions</a>`:''}
+      ${r.hasCoordinates?html`<button class="btn teal sm" data-act="reqNear" data-lat="${r.latitude}" data-lon="${r.longitude}" data-name="${r.name}">Post blood request near here</button>`:''}
+      ${S.role==='USER'&&r.canChat?html`<button class="btn ghost sm" data-act="msg" data-id="${r.id}">Message</button>`:''}
+    </div>
+  `,true);
+}
+acts.reqNear=el=>{closeModal();go(`#/dashboard/requests?lat=${el.dataset.lat}&lon=${el.dataset.lon}&label=${encodeURIComponent(el.dataset.name||'')}`)};
+
 /* ============ HOME ============ */
 let quoteIdx=0;
 PAGES.home=async v=>{
@@ -437,9 +611,14 @@ PAGES.home=async v=>{
 
   <section class="qs"><div class="wrap"><form class="card" data-form="quick">
     <div><h3 style="margin-bottom:4px">${t('qs_t')}</h3><div class="muted small">${t('qs_d')}</div></div>
-    <div class="row"><div class="seg" id="qtype">${[['',t('all')],['HOSPITAL',t('hospital')],['BLOOD_BANK',t('bank')]].map((x,i)=>html`<button type="button" data-act="qtype" data-v="${x[0]}" class="${i?'':'on'}">${x[1]}</button>`)}</div>
-      <select class="in" id="qr" style="width:auto" aria-label="${t('radius')}">${[5,10,25,50].map(n=>html`<option value="${n}" ${n===10?'selected':''}>${n} km</option>`)}</select></div>
+    <div class="row" style="gap:10px">
+      <input type="text" id="qq" placeholder="City, state, district or blood bank name (optional)" style="min-width:220px;flex:1">
+      <div class="seg" id="qtype">${[['',t('all')],['BLOOD_BANK',t('bank')],['HOSPITAL',t('hospital')]].map((x,i)=>html`<button type="button" data-act="qtype" data-v="${x[0]}" class="${i?'':'on'}">${x[1]}</button>`)}</div>
+      <select class="in" id="qr" style="width:auto" aria-label="${t('radius')}">${[5,10,25,50].map(n=>html`<option value="${n}" ${n===10?'selected':''}>${n} km</option>`)}</select>
+    </div>
     <button class="btn primary">${t('search_btn')}</button></form></div></section>
+
+  <section class="block" style="padding:36px 0 0"><div class="wrap" id="homeDir"></div></section>
 
   <section class="block"><div class="wrap">
     <h2 class="center">${t('how_t')}</h2>
@@ -466,6 +645,31 @@ PAGES.home=async v=>{
       <a class="role r-admin" href="#/login/admin">${roleArt}<h3>${t('ra_t')}</h3><p>${t('ra_d')}</p><span class="go">${t('login')} ›</span></a>
     </div></div></section>`);
   compat('O+');
+  dirFilters().then(f=>{
+    const hd=$('#homeDir');if(!hd)return;
+    const topStates=f.states.slice().sort((a,b)=>b.count-a.count).slice(0,8);
+    mount(hd,html`<div class="card flat" style="background:var(--surface)">
+      <div class="row between" style="margin-bottom:14px">
+        <div><h3 style="margin:0">National Blood Bank Directory</h3><div class="small muted">Real verified directory across ${f.states.length} States &amp; UTs — search by location, state, category, 24×7 availability, components or apheresis.</div></div>
+        <a class="btn ghost sm" href="#/find?mode=directory">Explore full directory ›</a>
+      </div>
+      <div class="stats-bar">
+        <a class="stat-box" style="text-decoration:none;color:inherit" href="#/find?mode=directory"><strong>${f.totalInstitutions.toLocaleString()}</strong><span class="small muted">Total blood banks</span></a>
+        <a class="stat-box" style="text-decoration:none;color:inherit" href="#/find?mode=directory&pin=1"><strong>${f.withCoordinates.toLocaleString()}</strong><span class="small muted">Mapped on interactive map</span></a>
+        <a class="stat-box" style="text-decoration:none;color:inherit" href="#/find?mode=directory&open24x7=1"><strong>${f.open24x7.toLocaleString()}</strong><span class="small muted">24×7 service centres</span></a>
+        <a class="stat-box" style="text-decoration:none;color:inherit" href="#/find?mode=directory&component=1"><strong>${f.withComponents.toLocaleString()}</strong><span class="small muted">Blood components</span></a>
+        <a class="stat-box" style="text-decoration:none;color:inherit" href="#/find?mode=directory&apheresis=1"><strong>${f.withApheresis.toLocaleString()}</strong><span class="small muted">Apheresis facilities</span></a>
+      </div>
+      <div class="row" style="margin-top:14px;gap:8px">
+        <span class="small muted" style="font-weight:700">Browse by category:</span>
+        ${f.categories.map(c=>html`<a class="chip" style="text-decoration:none" href="#/find?mode=directory&category=${encodeURIComponent(c.category)}">${c.category} (${c.count})</a>`)}
+      </div>
+      <div class="row" style="margin-top:10px;gap:8px">
+        <span class="small muted" style="font-weight:700">Top states:</span>
+        ${topStates.map(s=>html`<a class="chip" style="text-decoration:none" href="#/find?mode=directory&state=${encodeURIComponent(s.state)}">${s.state} (${s.count})</a>`)}
+      </div>
+    </div>`);
+  }).catch(()=>{});
   let timer=setInterval(()=>showQuote((quoteIdx+1)%5),6500);onLeave(()=>clearInterval(timer));
   acts.qgo=el=>{clearInterval(timer);showQuote(+el.dataset.i);timer=setInterval(()=>showQuote((quoteIdx+1)%5),6500)};
 };
@@ -474,52 +678,230 @@ function compat(g){$$('.bg-btn').forEach(b=>b.classList.toggle('on',b.dataset.g=
   mount(o,html`<div class="row" style="margin-bottom:12px">${bloodBadge(g)}<b>${t('needs')}</b></div><div class="row">${COMPAT[g].map(x=>html`<span class="bg-badge" style="background:var(--tealtint);color:var(--teal)">${x}</span>`)}</div>`)}
 acts.compat=el=>compat(el.dataset.g);
 acts.qtype=el=>{$$('#qtype button').forEach(b=>b.classList.toggle('on',b===el))};
-forms.quick=()=>{const ty=($('#qtype .on')||{dataset:{v:''}}).dataset.v;go(`#/find?auto=1&type=${ty}&r=${$('#qr').value}`)};
+forms.quick=()=>{
+  const ty=($('#qtype .on')||{dataset:{v:''}}).dataset.v;
+  const q=($('#qq')&&$('#qq').value||'').trim();
+  if(q)go(`#/find?mode=directory&q=${encodeURIComponent(q)}&type=${ty}`);
+  else go(`#/find?auto=1&type=${ty}&r=${$('#qr').value}`);
+};
 
-/* ============ FIND BLOOD ============ */
+/* ============ FIND BLOOD & DIRECTORY ============ */
 PAGES.find=async(v,_,q)=>{
-  const st={type:q.type||'',r:+q.r||10,pos:S.pos||null,markers:[],layer:null};
-  const canSearch=S.token&&(S.role==='USER'||S.role==='INSTITUTION');
-  mount(v,html`<div class="wrap" style="padding:34px 20px 20px"><h1 style="font-size:clamp(2rem,4vw,3rem)">Find blood near you</h1>
-    <p class="muted" style="max-width:42em">Hospitals and blood banks around you, nearest first. Call them or open directions in one tap.</p>
-    <div class="card flat row" style="margin-bottom:16px">
-      <div class="seg" id="ftype">${[['',t('all')],['HOSPITAL',t('hospital')],['BLOOD_BANK',t('bank')]].map(x=>html`<button data-act="ftype" data-v="${x[0]}" class="${x[0]===st.type?'on':''}">${x[1]}</button>`)}</div>
-      <div class="row" style="min-width:230px"><label class="small muted" for="fr">${t('radius')}</label><input id="fr" type="range" min="1" max="50" value="${st.r}" style="flex:1;accent-color:var(--brand)"><b id="frv" style="min-width:56px">${st.r} km</b></div>
-      <button class="btn primary" id="fgo">${t('search_btn')}</button></div>
-    <div class="find-grid"><div class="list" id="flist"><div class="empty">Press <b>${t('search_btn')}</b> to see what is close to you.</div></div>
-      <div class="mapbox"><div class="map" id="fmap"></div>
-      ${canSearch?'':S.token?html`<div class="map-lock"><div class="card center" style="max-width:360px"><h3>Search is for donors and institutions</h3><p class="muted">Administrator accounts cannot search nearby.</p></div></div>`
-        :html`<div class="map-lock"><div class="card center" style="max-width:380px"><h3>Log in to see who is nearby</h3><p class="muted">We ask you to log in so that phone numbers and locations are only shown to real people.</p><div class="row" style="justify-content:center"><a class="btn primary" href="#/login/user">Log in with phone</a><a class="btn ghost" href="#/login/institution">Institution</a></div></div></div>`}
-      </div></div></div>`);
+  const hasDirParams=Boolean(q.mode==='directory'||q.state||q.district||q.category||q.q||q.component||q.apheresis||q.open24x7);
+  const st={
+    mode:hasDirParams?'directory':'nearby',
+    type:q.type||'',r:+q.r||10,pos:S.pos||null,
+    q:q.q||'',state:q.state||'',district:q.district||'',category:q.category||'',
+    component:q.component==='1',apheresis:q.apheresis==='1',open24x7:q.open24x7==='1',
+    pinOnly:q.pin==='1',page:0,size:24,
+    rows:[],markers:[],layer:null,filters:null
+  };
+  mount(v,html`<div class="wrap" style="padding:34px 20px 40px">
+    <div class="row between" style="margin-bottom:10px">
+      <div><h1 style="font-size:clamp(2rem,4vw,3rem);margin-bottom:6px">Find blood banks &amp; hospitals</h1>
+        <p class="muted" style="max-width:46em;margin:0">Search near your GPS location or browse the complete national blood bank directory with phone numbers, nodal officers, 24×7 status, blood components, apheresis, licence info and directions.</p></div>
+      <div id="dirBadge"></div>
+    </div>
+
+    <div class="card flat filter-bar">
+      <div class="row between">
+        <div class="seg" id="fmode">
+          <button type="button" data-act="fmode" data-v="nearby" class="${st.mode==='nearby'?'on':''}">Near my location</button>
+          <button type="button" data-act="fmode" data-v="directory" class="${st.mode==='directory'?'on':''}">Browse all blood banks</button>
+        </div>
+        <div class="seg" id="ftype">${[['',t('all')],['BLOOD_BANK',t('bank')],['HOSPITAL',t('hospital')]].map(x=>html`<button type="button" data-act="ftype" data-v="${x[0]}" class="${x[0]===st.type?'on':''}">${x[1]}</button>`)}</div>
+      </div>
+
+      <div class="filter-row">
+        <input type="text" id="fq" placeholder="Search name, city, district, pincode or licence #" value="${st.q}">
+        <select class="in" id="fstate"><option value="">All States / UTs</option></select>
+        <select class="in" id="fdistrict" disabled><option value="">All Districts</option></select>
+        <select class="in" id="fcat"><option value="">All Categories</option></select>
+      </div>
+
+      <div class="row between">
+        <div class="row" style="gap:8px">
+          <button type="button" class="chip ${st.open24x7?'on':''}" data-act="fchip" data-k="open24x7">24×7 Service</button>
+          <button type="button" class="chip ${st.component?'on':''}" data-act="fchip" data-k="component">Blood Components</button>
+          <button type="button" class="chip ${st.apheresis?'on':''}" data-act="fchip" data-k="apheresis">Apheresis</button>
+          <button type="button" class="chip ${st.pinOnly?'on':''}" data-act="fchip" data-k="pinOnly">Map-pinned only</button>
+        </div>
+        <div class="row" id="frwrap" style="${st.mode==='nearby'?'':'display:none'};min-width:230px">
+          <label class="small muted" for="fr">${t('radius')}</label>
+          <input id="fr" type="range" min="1" max="50" value="${st.r}" style="flex:1;accent-color:var(--brand)">
+          <b id="frv" style="min-width:52px">${st.r} km</b>
+        </div>
+        <div class="row">
+          <button type="button" class="btn ghost sm" id="freset">Reset</button>
+          <button type="button" class="btn primary" id="fgo">${st.mode==='nearby'?t('search_btn'):'Apply filters'}</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="fsummary" class="small muted" style="margin-bottom:10px"></div>
+    <div class="find-grid">
+      <div>
+        <div class="list" id="flist">${spinner(4)}</div>
+        <div id="fpager" class="row between" style="margin-top:12px"></div>
+      </div>
+      <div class="mapbox"><div class="map" id="fmap"></div></div>
+    </div>
+  </div>`);
+
   const map=makeMap($('#fmap'),CENTER,5);
   st.layer=window.L&&map?L.layerGroup().addTo(map):null;
-  acts.ftype=el=>{st.type=el.dataset.v;$$('#ftype button').forEach(b=>b.classList.toggle('on',b===el))};
-  $('#fr').oninput=e=>{st.r=+e.target.value;$('#frv').textContent=st.r+' km'};
-  const draw=(rows)=>{
-    const list=$('#flist');
+
+  const populateDistricts=()=>{
+    const dSel=$('#fdistrict');if(!dSel||!st.filters)return;
+    const list=(st.state&&st.filters.districtsByState&&st.filters.districtsByState[st.state])||[];
+    dSel.disabled=!list.length;
+    mount(dSel,html`<option value="">All Districts</option>${list.map(d=>html`<option value="${d}" ${d===st.district?'selected':''}>${d}</option>`)}`);
+  };
+
+  const draw=(rows,total,totalPages)=>{
+    st.rows=rows;
+    const list=$('#flist'),pager=$('#fpager'),sum=$('#fsummary');
     if(st.layer)st.layer.clearLayers();st.markers=[];
-    if(!rows.length){mount(list,html`<div class="empty"><h3>Nothing found within ${st.r} km</h3><p>Try a larger distance.</p></div>`);return}
+    if(!rows.length){
+      mount(sum,html`0 matching centres found.`);
+      mount(list,html`<div class="empty"><h3>No matching blood banks found</h3><p>${st.mode==='nearby'?`Nothing within ${st.r} km. Try increasing the distance or switching to "Browse all blood banks".`:'Try clearing a filter or searching another city/state.'}</p></div>`);
+      mount(pager,html``);return;
+    }
+    const mapped=rows.filter(r=>r.hasCoordinates&&r.latitude!=null&&r.longitude!=null).length;
+    if(st.mode==='directory'){
+      const from=st.page*st.size+1,to=from+rows.length-1;
+      mount(sum,html`Showing <b>${from}–${to}</b> of <b>${total.toLocaleString()}</b> real centres (${mapped} pinned on map on this page). Click any card for full details.`);
+      mount(pager,totalPages>1?html`<button class="btn ghost sm" data-act="fpage" data-p="${st.page-1}" ${st.page<=0?'disabled':''}>‹ Prev</button><span class="small muted">Page ${st.page+1} of ${totalPages}</span><button class="btn ghost sm" data-act="fpage" data-p="${st.page+1}" ${st.page+1>=totalPages?'disabled':''}>Next ›</button>`:html``);
+    }else{
+      mount(sum,html`Found <b>${rows.length}</b> centres within <b>${st.r} km</b>, nearest first. Click any card for full details.`);
+      mount(pager,html``);
+    }
+
     const pts=[];
-    mount(list,html`${rows.map((r,i)=>html`<div class="res" data-act="focus" data-i="${i}" tabindex="0"><div class="ic ${r.type==='BLOOD_BANK'?'bank':''}">${r.type==='BLOOD_BANK'?'BB':'H'}</div>
-      <div class="grow"><b>${r.name}</b><div class="small muted">${nice(r.type)} · ${(+r.distanceKm).toFixed(1)} km away</div><div class="small muted">${r.address||''}</div>
-      <div class="row" style="margin-top:8px;gap:8px">${r.publicPhone?html`<a class="btn ghost sm" href="tel:${r.publicPhone}">${raw(ico.phone)} Call</a>`:''}<a class="btn ghost sm" target="_blank" rel="noopener" href="${dir(r.latitude,r.longitude)}">Directions</a>${S.role==='USER'?html`<button class="btn primary sm" data-act="msg" data-id="${r.id}">Message</button>`:''}</div></div></div>`)}`);
-    if(window.L&&map){rows.forEach((r,i)=>{const mk=L.marker([r.latitude,r.longitude],{icon:pinIcon(r.type==='BLOOD_BANK'?'B':'H',r.type==='BLOOD_BANK')}).addTo(st.layer);
-      mk.bindPopup(`<b>${esc(r.name)}</b><br>${esc(nice(r.type))} · ${(+r.distanceKm).toFixed(1)} km<br>${r.publicPhone?`<a href="tel:${esc(r.publicPhone)}">${esc(r.publicPhone)}</a><br>`:''}<a target="_blank" rel="noopener" href="${dir(r.latitude,r.longitude)}">Get directions</a>`);
-      mk.on('click',()=>$$('.res').forEach((x,k)=>x.classList.toggle('on',k===i)));st.markers.push(mk);pts.push([r.latitude,r.longitude])});
-      if(st.pos)pts.push([st.pos.lat,st.pos.lon]);map.fitBounds(pts,{padding:[50,50],maxZoom:15})}
+    mount(list,html`${rows.map((r,i)=>{
+      const loc=[r.city,r.district,r.state].filter(Boolean).join(', ');
+      return html`<div class="res" data-act="focus" data-i="${i}" tabindex="0">
+        <div class="ic ${r.type==='BLOOD_BANK'?'bank':''}">${r.type==='BLOOD_BANK'?'BB':'H'}</div>
+        <div class="grow">
+          <b>${r.name}</b>
+          <div class="small muted">${loc||nice(r.type)}${r.distanceKm!=null?html` · <b>${(+r.distanceKm).toFixed(1)} km away</b>`:''}</div>
+          <div class="badges">
+            ${r.category?html`<span class="badge">${r.category}</span>`:''}
+            ${is247(r)?html`<span class="badge ok">24×7</span>`:r.serviceTime?html`<span class="badge">${r.serviceTime}</span>`:''}
+            ${r.bloodComponentAvailable==='YES'?html`<span class="badge brand">Components</span>`:''}
+            ${r.apheresis==='YES'?html`<span class="badge warn">Apheresis</span>`:''}
+            ${!r.hasCoordinates?html`<span class="badge">Directory only</span>`:''}
+          </div>
+          ${r.address?html`<div class="small muted" style="margin-top:4px">${r.address}</div>`:''}
+          <div class="row" style="margin-top:8px;gap:6px">
+            <button type="button" class="btn ghost sm" data-act="detail" data-i="${i}">Details</button>
+            ${r.publicPhone?html`<a class="btn ghost sm" href="tel:${r.publicPhone}">${raw(ico.phone)} Call</a>`:''}
+            ${r.hasCoordinates?html`<a class="btn ghost sm" target="_blank" rel="noopener" href="${dir(r.latitude,r.longitude)}">Directions</a>`:''}
+            ${S.role==='USER'&&r.canChat?html`<button type="button" class="btn primary sm" data-act="msg" data-id="${r.id}">Message</button>`:''}
+          </div>
+        </div>
+      </div>`;
+    })}`);
+
+    if(window.L&&map){
+      rows.forEach((r,i)=>{
+        if(!r.hasCoordinates||r.latitude==null||r.longitude==null){st.markers.push(null);return}
+        const mk=L.marker([r.latitude,r.longitude],{icon:pinIcon(r.type==='BLOOD_BANK'?'B':'H',r.type==='BLOOD_BANK')}).addTo(st.layer);
+        const loc=[r.city,r.state].filter(Boolean).join(', ');
+        mk.bindPopup(`<b>${esc(r.name)}</b><br>${esc(r.category||nice(r.type))}${loc?' · '+esc(loc):''}${r.distanceKm!=null?' · '+Number(r.distanceKm).toFixed(1)+' km':''}<br>${r.serviceTime?'Hours: '+esc(r.serviceTime)+'<br>':''}${r.publicPhone?`<a href="tel:${esc(r.publicPhone)}">${esc(r.publicPhone)}</a><br>`:''}<a target="_blank" rel="noopener" href="${dir(r.latitude,r.longitude)}">Get directions</a> · <a href="#" onclick="event.preventDefault();window.__openBank(${i})">Full details</a>`);
+        mk.on('click',()=>$$('.res').forEach((x,k)=>x.classList.toggle('on',k===i)));
+        st.markers.push(mk);pts.push([r.latitude,r.longitude]);
+      });
+      if(st.pos)pts.push([st.pos.lat,st.pos.lon]);
+      if(pts.length)map.fitBounds(pts,{padding:[50,50],maxZoom:14});
+    }
   };
-  acts.focus=el=>{const i=+el.dataset.i,mk=st.markers[i];$$('.res').forEach((x,k)=>x.classList.toggle('on',k===i));if(mk){map.setView(mk.getLatLng(),Math.max(map.getZoom(),14));mk.openPopup()}};
+
+  window.__openBank=i=>{if(st.rows[i])showBankDetail(st.rows[i])};
+  acts.detail=(el,e)=>{e.stopPropagation();const r=st.rows[+el.dataset.i];if(r)showBankDetail(r)};
+  acts.focus=(el,e)=>{
+    if(e.target.closest('a,button'))return;
+    const i=+el.dataset.i,mk=st.markers[i];
+    $$('.res').forEach((x,k)=>x.classList.toggle('on',k===i));
+    if(mk&&map){map.setView(mk.getLatLng(),Math.max(map.getZoom(),14));mk.openPopup()}
+    else if(st.rows[i])showBankDetail(st.rows[i]);
+  };
   acts.msg=async el=>busy(el,async()=>{try{const c=await api('/api/chat/conversations',{body:{institutionId:el.dataset.id}});go('#/dashboard/chat/'+c.id)}catch(e){toast(errText(e),true)}});
+
   const run=async()=>{
-    if(!canSearch){if(!S.token)toast('Log in to search nearby.',true);return}
-    const btn=$('#fgo');await busy(btn,async()=>{
-      try{if(!st.pos){st.pos=await getPos();S.pos=st.pos}}catch(e){toast('Allow location access in your browser to search near you.',true);return}
-      if(window.L&&map){if(st.me)map.removeLayer(st.me);st.me=L.marker([st.pos.lat,st.pos.lon],{icon:meIcon()}).addTo(map);map.setView([st.pos.lat,st.pos.lon],12)}
-      mount($('#flist'),spinner(4));
-      try{const p=new URLSearchParams({lat:st.pos.lat,lon:st.pos.lon,radiusKm:st.r,limit:50});if(st.type)p.set('type',st.type);draw(await api('/api/search/institutions/nearby?'+p))}
-      catch(e){mount($('#flist'),html`<div class="empty">${errText(e)}</div>`)}});
+    const btn=$('#fgo');
+    await busy(btn,async()=>{
+      st.q=$('#fq').value.trim();
+      st.state=$('#fstate').value;
+      st.district=$('#fdistrict').value;
+      st.category=$('#fcat').value;
+      if(st.mode==='nearby'){
+        try{if(!st.pos){st.pos=await getPos();S.pos=st.pos}}catch(e){
+          toast('Location unavailable — showing full directory instead.',true);
+          st.mode='directory';
+          $$('#fmode button').forEach(b=>b.classList.toggle('on',b.dataset.v==='directory'));
+          $('#frwrap').style.display='none';$('#fgo').textContent='Apply filters';
+        }
+      }
+      if(st.mode==='nearby'&&st.pos){
+        if(window.L&&map){if(st.me)map.removeLayer(st.me);st.me=L.marker([st.pos.lat,st.pos.lon],{icon:meIcon()}).addTo(map);map.setView([st.pos.lat,st.pos.lon],12)}
+        mount($('#flist'),spinner(4));
+        try{
+          const rows=await dirNearby({lat:st.pos.lat,lon:st.pos.lon,radiusKm:st.r,type:st.type,category:st.category,component:st.component,apheresis:st.apheresis,open24x7:st.open24x7,q:st.q,limit:50});
+          draw(rows,rows.length,1);
+        }catch(e){mount($('#flist'),html`<div class="empty">${errText(e)}</div>`)}
+      }else{
+        mount($('#flist'),spinner(4));
+        try{
+          const res=await dirDirectory({q:st.q,state:st.state,district:st.district,category:st.category,type:st.type,component:st.component,apheresis:st.apheresis,open24x7:st.open24x7,hasCoordinates:st.pinOnly?true:null,lat:st.pos?st.pos.lat:null,lon:st.pos?st.pos.lon:null,page:st.page,size:st.size});
+          draw(res.items,res.total,res.totalPages);
+        }catch(e){mount($('#flist'),html`<div class="empty">${errText(e)}</div>`)}
+      }
+    });
   };
-  $('#fgo').onclick=run;if(q.auto&&canSearch)run();
+
+  acts.fmode=el=>{
+    st.mode=el.dataset.v;st.page=0;
+    $$('#fmode button').forEach(b=>b.classList.toggle('on',b===el));
+    $('#frwrap').style.display=st.mode==='nearby'?'':'none';
+    $('#fgo').textContent=st.mode==='nearby'?t('search_btn'):'Apply filters';
+    run();
+  };
+  acts.ftype=el=>{st.type=el.dataset.v;st.page=0;$$('#ftype button').forEach(b=>b.classList.toggle('on',b===el));run()};
+  acts.fchip=el=>{const k=el.dataset.k;st[k]=!st[k];el.classList.toggle('on',st[k]);st.page=0;run()};
+  acts.fpage=el=>{const p=+el.dataset.p;if(p>=0){st.page=p;run()}};
+  $('#fr').oninput=e=>{st.r=+e.target.value;$('#frv').textContent=st.r+' km'};
+  $('#fstate').onchange=e=>{st.state=e.target.value;st.district='';st.page=0;populateDistricts();if(st.mode==='nearby'){acts.fmode($('[data-act=fmode][data-v=directory]'))}else run()};
+  $('#fdistrict').onchange=e=>{st.district=e.target.value;st.page=0;run()};
+  $('#fcat').onchange=e=>{st.category=e.target.value;st.page=0;run()};
+  $('#fq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();st.page=0;if(st.mode==='nearby'&&$('#fq').value.trim())acts.fmode($('[data-act=fmode][data-v=directory]'));else run()}};
+  $('#freset').onclick=()=>{
+    st.q='';st.state='';st.district='';st.category='';st.type='';st.component=false;st.apheresis=false;st.open24x7=false;st.pinOnly=false;st.page=0;st.mode='directory';
+    $('#fq').value='';$('#fstate').value='';populateDistricts();$('#fcat').value='';
+    $$('#ftype button').forEach(b=>b.classList.toggle('on',b.dataset.v===''));
+    $$('#fmode button').forEach(b=>b.classList.toggle('on',b.dataset.v==='directory'));
+    $$('[data-act=fchip]').forEach(b=>b.classList.remove('on'));
+    $('#frwrap').style.display='none';$('#fgo').textContent='Apply filters';
+    run();
+  };
+  $('#fgo').onclick=()=>{st.page=0;run()};
+
+  try{
+    st.filters=await dirFilters();
+    mount($('#dirBadge'),html`<span class="pill ${DIR.mode==='api'?'ok':'mute'}">${DIR.mode==='api'?'Live database':'Directory CSV dataset'} · ${st.filters.totalInstitutions.toLocaleString()} centres</span>`);
+    mount($('#fstate'),html`<option value="">All States / UTs (${st.filters.states.length})</option>${st.filters.states.map(s=>html`<option value="${s.state}" ${s.state===st.state?'selected':''}>${s.state} (${s.count})</option>`)}`);
+    mount($('#fcat'),html`<option value="">All Categories</option>${st.filters.categories.map(c=>html`<option value="${c.category}" ${c.category===st.category?'selected':''}>${c.category} (${c.count})</option>`)}`);
+    populateDistricts();
+  }catch(e){}
+
+  if(st.mode==='directory'||q.auto){run()}
+  else{
+    // Load initial directory preview on first visit so the map immediately shows real blood banks
+    st.mode='directory';
+    $$('#fmode button').forEach(b=>b.classList.toggle('on',b.dataset.v==='directory'));
+    $('#frwrap').style.display='none';$('#fgo').textContent='Apply filters';
+    run();
+  }
 };
 
 /* ============ REQUEST BOARD (open requests for donors) ============ */
@@ -686,14 +1068,14 @@ forms.register=f=>busy($('button.primary',f),async()=>{
 const TABS={USER:[['overview','My profile'],['requests','Blood requests'],['chat','Messages'],['account','Account']],
  INSTITUTION:[['overview','Overview'],['requests','Blood requests'],['chat','Messages'],['account','Account']],
  ADMIN:[['institutions','Institutions'],['reports','Reports'],['audit','Audit log'],['import','Import data']]};
-PAGES.dashboard=async(v,[tab,id])=>{
+PAGES.dashboard=async(v,[tab,id],q)=>{
   if(!S.token){go('#/login');return}
   const tabs=TABS[S.role]||[];tab=tab||tabs[0][0];
   if(!tabs.find(x=>x[0]===tab)){go('#/dashboard');return}
   mount(v,html`<div class="wrap dash"><nav class="side" aria-label="Dashboard">${tabs.map(x=>html`<a href="#/dashboard/${x[0]}" class="${x[0]===tab?'on':''}">${x[1]}</a>`)}
     <a href="#/find">Find blood</a><a href="#/help">Request board</a><a href="#" data-act="logout">${t('logout')}</a></nav><div id="dc">${spinner(2)}</div></div>`);
   const c=$('#dc');const fn=DASH[S.role+':'+tab];
-  if(fn)await fn(c,id);
+  if(fn)await fn(c,id,q);
 };
 const DASH={};
 
@@ -736,10 +1118,12 @@ DASH['INSTITUTION:overview']=async c=>{
 };
 
 /* ---- requests (user + institution) ---- */
-DASH['USER:requests']=DASH['INSTITUTION:requests']=async(c,id)=>{
+DASH['USER:requests']=DASH['INSTITUTION:requests']=async(c,id,q)=>{
   if(id)return requestDetail(c,id);
   const rows=await api('/api/requests/mine');
+  const startPos=(q&&q.lat&&q.lon&&!isNaN(+q.lat)&&!isNaN(+q.lon))?{lat:+q.lat,lon:+q.lon}:S.pos;
   mount(c,html`<div class="row between"><h2 style="margin:0">Blood requests</h2></div>
+  ${q&&q.label?html`<div class="note" style="margin-top:12px">Location pre-filled near <b>${q.label}</b>.</div>`:''}
   <form class="card grid" style="margin:16px 0" data-form="newreq"><h3 style="margin:0">Post a new request</h3>
    <div class="grid g3"><div><label class="f">Blood group</label><select class="in" name="bloodGroup">${GROUPS.map(g=>html`<option>${g}</option>`)}</select></div>
    <div><label class="f">Component</label><select class="in" name="component">${COMPONENTS.map(g=>html`<option value="${g}">${nice(g)}</option>`)}</select></div>
@@ -748,7 +1132,7 @@ DASH['USER:requests']=DASH['INSTITUTION:requests']=async(c,id)=>{
    <div><label class="f">Where is it needed?</label><div id="rqpick"></div></div><input type="hidden" name="latitude"><input type="hidden" name="longitude">
    <div><button class="btn primary">Send request</button></div></form>
   <h3>Your requests</h3>${rows.length?html`<div class="grid">${rows.map(r=>ticket(r,html`<span class="pill mute">${nice(r.status)}</span><a class="btn ghost sm" href="#/dashboard/requests/${r.id}">Open</a>`))}</div>`:html`<div class="card empty">You have not posted any requests yet.</div>`}`);
-  mountPicker($('#rqpick'),$('form[data-form=newreq]'),S.pos);
+  mountPicker($('#rqpick'),$('form[data-form=newreq]'),startPos);
 };
 forms.newreq=f=>busy($('button.primary',f),async()=>{const e=f.elements;
   if(!e.latitude.value){toast('Set the location on the map first.',true);return}
@@ -814,14 +1198,27 @@ forms.delStart=f=>busy($('button',f),async()=>{try{const r=await api('/api/accou
 forms.delConfirm=f=>busy($('button',f),async()=>{try{await api('/api/account/delete/confirm',{body:{challengeId:delCid,code:f.elements.code.value.trim(),confirmText:f.elements.confirmText.value.trim()}});disconnectWs();setSession(null);toast('Your account has been deleted.');go('#/')}catch(e){toast(errText(e),true)}});
 
 /* ---- admin ---- */
-let admFilter='';
+let admFilter='',admSource='',admQuery='';
 DASH['ADMIN:institutions']=async c=>{
-  const rows=await api('/api/admin/institutions'+(admFilter?'?status='+admFilter:''));
-  mount(c,html`<div class="row between"><h2 style="margin:0">Institutions</h2><div class="seg">${['','PENDING','VERIFIED','REJECTED','SUSPENDED'].map(s=>html`<button class="${s===admFilter?'on':''}" data-act="admF" data-v="${s}">${s?nice(s):'All'}</button>`)}</div></div>
-  <div class="card tbl" style="margin-top:16px">${rows.length?html`<table><thead><tr><th>Name</th><th>Type</th><th>Licence</th><th>Contact</th><th>Status</th><th>Actions</th></tr></thead><tbody>${rows.map(r=>html`<tr><td><b>${r.name}</b><div class="small muted">${r.address||''}</div></td><td>${nice(r.type)}</td><td>${r.licenceNumber}</td><td class="small">${r.email}<br>${r.publicPhone}</td>
-   <td><span class="pill ${r.status==='VERIFIED'?'ok':r.status==='PENDING'?'warn':'mute'}">${nice(r.status)}</span>${r.statusReason?html`<div class="small muted">${r.statusReason}</div>`:''}</td>
-   <td><div class="row" style="gap:6px">${r.status!=='VERIFIED'?html`<button class="btn teal sm" data-act="admDo" data-id="${r.id}" data-do="verify">Verify</button>`:''}${r.status==='PENDING'?html`<button class="btn danger sm" data-act="admDo" data-id="${r.id}" data-do="reject">Reject</button>`:''}${r.status==='VERIFIED'?html`<button class="btn danger sm" data-act="admDo" data-id="${r.id}" data-do="suspend">Suspend</button>`:''}</div></td></tr>`)}</tbody></table>`:html`<div class="empty">No institutions here.</div>`}</div>`)};
+  const p=new URLSearchParams({limit:100});
+  if(admFilter)p.set('status',admFilter);
+  if(admSource)p.set('source',admSource);
+  if(admQuery)p.set('q',admQuery);
+  const rows=await api('/api/admin/institutions?'+p);
+  mount(c,html`<div class="row between"><h2 style="margin:0">Institutions</h2>
+    <div class="row" style="gap:8px">
+      <div class="seg">${[['','All sources'],['REGISTERED','Registered'],['IMPORTED','Directory CSV']].map(s=>html`<button class="${s[0]===admSource?'on':''}" data-act="admSrc" data-v="${s[0]}">${s[1]}</button>`)}</div>
+      <div class="seg">${['','PENDING','VERIFIED','REJECTED','SUSPENDED'].map(s=>html`<button class="${s===admFilter?'on':''}" data-act="admF" data-v="${s}">${s?nice(s):'All'}</button>`)}</div>
+    </div></div>
+  <div class="row" style="margin-top:12px"><input type="text" id="admQ" placeholder="Search by name, city, district, state or licence #" value="${admQuery}" style="max-width:420px"><button class="btn ghost sm" id="admSearch">Search</button></div>
+  <div class="card tbl" style="margin-top:16px">${rows.length?html`<table><thead><tr><th>Name</th><th>Type / Category</th><th>Licence</th><th>Contact</th><th>Status</th><th>Actions</th></tr></thead><tbody>${rows.map(r=>html`<tr><td><b>${r.name}</b><div class="small muted">${[r.city,r.district,r.state].filter(Boolean).join(', ')||r.address||''}</div>${r.serviceTime?html`<div class="small muted">${r.serviceTime}${r.bloodComponentAvailable==='YES'?' · Components':''}${r.apheresis==='YES'?' · Apheresis':''}</div>`:''}</td><td>${nice(r.type)}${r.category?html`<div class="small muted">${r.category}</div>`:''}</td><td>${r.licenceNumber}</td><td class="small">${r.email?html`${r.email}<br>`:''}${r.publicPhone||'—'}${r.nodalOfficer?html`<div class="muted">${r.nodalOfficer}</div>`:''}</td>
+   <td><span class="pill ${r.status==='VERIFIED'?'ok':r.status==='PENDING'?'warn':'mute'}">${nice(r.status)}</span><div class="small muted">${nice(r.source)}</div>${r.statusReason?html`<div class="small muted">${r.statusReason}</div>`:''}</td>
+   <td><div class="row" style="gap:6px">${r.status!=='VERIFIED'?html`<button class="btn teal sm" data-act="admDo" data-id="${r.id}" data-do="verify">Verify</button>`:''}${r.status==='PENDING'?html`<button class="btn danger sm" data-act="admDo" data-id="${r.id}" data-do="reject">Reject</button>`:''}${r.status==='VERIFIED'?html`<button class="btn danger sm" data-act="admDo" data-id="${r.id}" data-do="suspend">Suspend</button>`:''}</div></td></tr>`)}</tbody></table>`:html`<div class="empty">No institutions match those filters.</div>`}</div>`);
+  $('#admSearch').onclick=()=>{admQuery=$('#admQ').value.trim();render()};
+  $('#admQ').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();admQuery=$('#admQ').value.trim();render()}};
+};
 acts.admF=el=>{admFilter=el.dataset.v;render()};
+acts.admSrc=el=>{admSource=el.dataset.v;render()};
 acts.admDo=async el=>{const d=el.dataset.do;let reason=null;if(d!=='verify'){reason=await askText(nice(d)+' this institution','Reason (shown to the institution)',nice(d));if(reason===null)return}
   try{await api(`/api/admin/institutions/${el.dataset.id}/${d}`,{body:{reason:reason||null}});toast('Done.');render()}catch(e){toast(errText(e),true)}};
 let repFilter='OPEN';
