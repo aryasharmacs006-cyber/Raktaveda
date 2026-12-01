@@ -22,6 +22,9 @@ public final class PhoneNumbers {
             return Optional.empty();
         }
         String s = raw.replaceAll("[\\s\\-()]", "");
+        if (s.length() == 11 && s.startsWith("0")) {
+            s = s.substring(1);
+        }
         if (INDIAN_LOCAL.matcher(s).matches()) {
             s = "+91" + s;
         }

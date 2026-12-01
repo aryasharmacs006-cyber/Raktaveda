@@ -14,6 +14,7 @@ class PhoneNumbersTest {
     @Test
     void addsIndiaCodeToTenDigitMobile() {
         assertThat(PhoneNumbers.normalize("98765 43210")).contains("+919876543210");
+        assertThat(PhoneNumbers.normalize("09876543210")).contains("+919876543210");
     }
 
     @Test
