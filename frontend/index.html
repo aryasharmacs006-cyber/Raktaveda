@@ -326,7 +326,12 @@ const t = k=>(I18N[S.lang]&&I18N[S.lang][k])||I18N.en[k]||k;
 
 /* ============ API ============ */
 class ApiError extends Error{constructor(status,body){super((body&&body.message)||'ERROR');this.status=status;this.code=body&&body.error;this.key=body&&body.message;this.body=body}}
-const ERR={VALIDATION_FAILED:'Please check the details you entered.',OTP_INVALID:'That code is not correct.',OTP_EXPIRED:'That code has expired. Ask for a new one.',OTP_LOCKED:'Too many wrong attempts. Ask for a new code.',
+const ERR={VALIDATION_FAILED:'Please check the details you entered (valid email, 12+ char password with letters & numbers, phone with country code).',
+ PHONE_INVALID:'Enter a valid mobile number with country code (e.g. +919876543210 or 9876543210).',
+ INSTITUTION_EXISTS:'An institution with this email or licence number is already registered.',
+ INSTITUTION_NOT_VERIFIED:'This institution has not been verified by an admin yet.',
+ SMS_NOT_CONFIGURED:'SMS delivery is not configured on the server.',EMAIL_NOT_CONFIGURED:'Email delivery is not configured on the server.',
+ OTP_INVALID:'That code is not correct.',OTP_EXPIRED:'That code has expired. Ask for a new one.',OTP_LOCKED:'Too many wrong attempts. Ask for a new code.',OTP_RATE_LIMITED:'Too many code requests. Please wait a few minutes and try again.',
  INVALID_CREDENTIALS:'Email or password is not correct.',AUTH_LOCKED:'Too many attempts. Please wait a while and try again.',AUTH_REQUIRED:'Please log in to continue.',
  PROFILE_REQUIRED:'Complete your donor profile first.',AVAILABILITY_REQUIRED:'Switch on “Available now” and set your location first.',
  INSTITUTION_NOT_FOUND:'This institution cannot be messaged on Raktaveda.',ASSISTANT_DAILY_LIMIT:'You have used today’s questions. Try again tomorrow.',
@@ -999,7 +1004,11 @@ const sideFor=k=>({
  institution:{cls:'r-inst',h:'For hospitals and blood banks.',b:['Verified institutions appear on the map','Post requests and reach nearby donors','Two-step sign in protects your account']},
  admin:{cls:'r-admin',h:'Keep Raktaveda safe.',b:['Verify and review institutions','Moderate reported messages','Every action is recorded in the audit log']}}[k]);
 PAGES.login=async(v,[kind])=>{
-  if(S.token){go('#/dashboard');return}
+  if(S.token){
+    if(!kind){go('#/dashboard');return}
+    mount(v,html`<div class="wrap" style="padding:72px 20px"><div class="card center" style="max-width:460px;margin:0 auto"><h2>Already signed in</h2><p class="muted">You are currently signed in as <b>${nice(S.role)}</b>. Log out first to sign in with a different account.</p><div class="row" style="justify-content:center"><a class="btn primary" href="#/dashboard">Go to dashboard</a><button type="button" class="btn ghost" data-act="logoutSwitch" data-to="#/login/${kind}">Log out &amp; switch</button></div></div></div>`);
+    return;
+  }
   if(!kind){
     mount(v,html`<div class="wrap" style="padding:56px 20px"><h1 class="center">Who’s logging in?</h1><p class="center muted" style="margin-bottom:34px">Pick the one that describes you. You can come back and use a different one any time.</p>
     <div class="roles" style="max-width:1000px;margin:0 auto">
@@ -1010,12 +1019,12 @@ PAGES.login=async(v,[kind])=>{
   if(!['user','institution','admin'].includes(kind)){go('#/login');return}
   AUTH.kind=kind;AUTH.cid=null;const sd=sideFor(kind);
   const stepOne=kind==='user'
-   ?html`<h2>Log in with your phone</h2><p class="muted">We will send a one-time code to your phone.</p><div id="aerr"></div>
-     <form data-form="otpReq"><div class="field"><input type="tel" name="phone" id="ph" placeholder=" " required autocomplete="tel" maxlength="20"><label for="ph">${t('phone')} (with country code)</label></div><button class="btn primary" style="width:100%">${t('send_code')}</button></form>`
+   ?html`<h2>Log in with your phone</h2><p class="muted">Enter a 10-digit Indian mobile (e.g. 9876543210) or include country code (e.g. +15555550121). We will send a one-time code.</p><div id="aerr"></div>
+     <form data-form="otpReq"><div class="field"><input type="tel" name="phone" id="ph" placeholder=" " required autocomplete="tel" maxlength="20"><label for="ph">${t('phone')} (e.g. +919876543210)</label></div><button class="btn primary" style="width:100%">${t('send_code')}</button></form>`
    :html`<h2>${kind==='admin'?'Administrator sign in':'Institution sign in'}</h2><p class="muted">Enter your email and password. We will then send a code to your email.</p><div id="aerr"></div>
      <form data-form="pwLogin"><div class="field"><input type="email" name="email" id="em" placeholder=" " required autocomplete="username" maxlength="254"><label for="em">${t('email')}</label></div>
      <div class="field"><input type="password" name="password" id="pw" placeholder=" " required autocomplete="current-password" maxlength="72"><label for="pw">${t('password')}</label><button type="button" class="eye" data-act="eye">Show</button></div>
-     <button class="btn primary" style="width:100%">${t('continue')}</button></form>${kind==='institution'?html`<p class="muted small center" style="margin-top:18px">New here? <a href="#/register/institution">Register your institution</a></p>`:''}`;
+     <button class="btn primary" style="width:100%">${t('continue')}</button></form>${kind==='institution'?html`<p class="muted small center" style="margin-top:18px">New here? <a href="#/register/institution">Register your institution</a></p><p class="muted small center" style="margin-top:6px">Listed blood banks from the directory have no login unless registered here.</p>`:''}`;
   mount(v,html`<div class="auth"><aside class="auth-side ${sd.cls}" style="${kind==='user'?'background:linear-gradient(150deg,#8E0B1F,#D8283F)':kind==='institution'?'background:linear-gradient(150deg,#0B5E63,#17A398)':'background:linear-gradient(150deg,#1B2A47,#3A5B94)'}">
     <svg viewBox="0 0 100 100" style="position:absolute;right:-60px;bottom:-60px;width:340px;opacity:.14"><path d="M50 4C50 4 18 40 18 64a32 32 0 0 0 64 0C82 40 50 4 50 4z" fill="#fff"/></svg>
     <div style="position:relative"><div class="brand" style="color:#fff;margin-bottom:26px">${dropSvg(34)}Raktaveda</div><h2>${sd.h}</h2>${sideBullets(sd.b)}
@@ -1027,11 +1036,12 @@ const stepTwo=(sub,devCode,len)=>{AUTH.len=devCode?devCode.length:(len||6);
   ${devCode?html`<div class="note">Code for this session: <b>${devCode}</b> <button class="btn ghost sm" type="button" data-act="fillOtp" data-c="${devCode}">Fill it in</button></div>`:''}
   <form data-form="otpVerify">${otpHtml(AUTH.len)}<button class="btn primary" style="width:100%">${t('verify')}</button></form>
   <p class="center small muted" style="margin-top:14px"><a href="#/login/${AUTH.kind}" data-act="again">Start again</a></p>`);wireOtp()};
-const showErr=e=>{const b=$('#aerr');if(b)mount(b,html`<div class="err" role="alert">${errText(e)}</div>`)};
+const showErr=e=>{const msg=errText(e);const b=$('#aerr');if(b){mount(b,html`<div class="err" role="alert">${msg}</div>`);b.scrollIntoView({behavior:'smooth',block:'center'})}toast(msg,true)};
 acts.eye=el=>{const i=$('#pw');i.type=i.type==='password'?'text':'password';el.textContent=i.type==='password'?'Show':'Hide'};
 acts.fillOtp=el=>{[...el.dataset.c].forEach((c,i)=>{const x=$$('#otp input')[i];if(x)x.value=c})};
 acts.again=()=>{AUTH.cid=null;render()};
-forms.otpReq=f=>busy($('button',f),async()=>{try{const r=await api('/api/auth/user/otp/request',{auth:false,body:{phone:f.elements.phone.value.replace(/[\s-]/g,'')}});AUTH.cid=r.challengeId;stepTwo('We sent a code to your phone. It works for a few minutes.',r.devCode)}catch(e){showErr(e)}});
+acts.logoutSwitch=async el=>{try{await api('/api/auth/logout',{method:'POST'})}catch(e){}disconnectWs();setSession(null);go(el.dataset.to||'#/login')};
+forms.otpReq=f=>busy($('button',f),async()=>{try{const r=await api('/api/auth/user/otp/request',{auth:false,body:{phone:f.elements.phone.value.replace(/[\s\-()]/g,'')}});AUTH.cid=r.challengeId;stepTwo('We sent a code to your phone. It works for a few minutes.',r.devCode)}catch(e){showErr(e)}});
 forms.pwLogin=f=>busy($('button.primary',f),async()=>{try{const r=await api(`/api/auth/${AUTH.kind}/login`,{auth:false,body:{email:f.elements.email.value.trim(),password:f.elements.password.value}});AUTH.cid=r.challengeId;stepTwo('We emailed you a code. Enter it to finish signing in.',r.devCode)}catch(e){showErr(e)}});
 forms.otpVerify=f=>busy($('button',f),async()=>{
   const code=readOtp();if(code.length<4){showErr(new ApiError(400,{error:'OTP_INVALID'}));return}
@@ -1048,21 +1058,24 @@ PAGES.register=async(v,[kind])=>{
   <form data-form="register" class="grid">
     <div class="field"><input name="name" id="r1" placeholder=" " required maxlength="200"><label for="r1">Institution name</label></div>
     <div><label class="f">Type</label><div class="seg"><button type="button" class="on" data-act="rtype" data-v="HOSPITAL">Hospital</button><button type="button" data-act="rtype" data-v="BLOOD_BANK">Blood bank</button></div><input type="hidden" name="type" value="HOSPITAL"></div>
-    <div class="field"><input name="licenceNumber" id="r2" placeholder=" " required pattern="[A-Za-z0-9/.\\- ]{3,100}" maxlength="100"><label for="r2">Licence number</label></div>
+    <div class="field"><input name="licenceNumber" id="r2" placeholder=" " required pattern="[A-Za-z0-9 .\\/\\-]{3,100}" maxlength="100" title="3-100 characters: letters, numbers, spaces, /, ., -"><label for="r2">Licence number</label></div>
     <div class="field"><input type="email" name="email" id="r3" placeholder=" " required maxlength="254"><label for="r3">Official email</label></div>
     <div class="field"><input type="password" name="password" id="pw" placeholder=" " required minlength="12" maxlength="72" autocomplete="new-password"><label for="pw">Password (12+ characters, letters and numbers)</label><button type="button" class="eye" data-act="eye">Show</button></div>
-    <div class="grid g2"><div class="field"><input type="tel" name="publicPhone" id="r4" placeholder=" " required maxlength="20"><label for="r4">Public phone</label></div><div class="field"><input type="tel" name="emergencyPhone" id="r5" placeholder=" " required maxlength="20"><label for="r5">Emergency phone</label></div></div>
+    <div class="grid g2"><div class="field"><input type="tel" name="publicPhone" id="r4" placeholder=" " required maxlength="20"><label for="r4">Public mobile (e.g. +919876543210)</label></div><div class="field"><input type="tel" name="emergencyPhone" id="r5" placeholder=" " required maxlength="20"><label for="r5">Emergency mobile (e.g. +919876543211)</label></div></div>
     <div class="field"><input name="address" id="r6" placeholder=" " maxlength="300"><label for="r6">Address</label></div>
-    <div><label class="f">Where are you? Tap the map.</label><div id="rpick"></div></div>
+    <div><label class="f">Where are you? Tap the map or click GPS.</label><div id="rpick"></div></div>
     <input type="hidden" name="latitude"><input type="hidden" name="longitude">
     <button class="btn primary">Submit for verification</button></form></div></div></div>`);
   mountPicker($('#rpick'),$('form[data-form=register]'));
 };
 acts.rtype=el=>{$$('[data-act=rtype]').forEach(b=>b.classList.toggle('on',b===el));$('input[name=type]').value=el.dataset.v};
 forms.register=f=>busy($('button.primary',f),async()=>{
-  if(!f.elements.latitude.value){mount($('#aerr'),html`<div class="err">Tap the map (or use your current location) so people can find you.</div>`);return}
-  if(!/^(?=.*[A-Za-z])(?=.*[0-9]).{12,72}$/.test(f.elements.password.value)){mount($('#aerr'),html`<div class="err">Password needs at least 12 characters with letters and numbers.</div>`);return}
-  const b={};['name','type','licenceNumber','email','password','publicPhone','emergencyPhone','address'].forEach(k=>b[k]=f.elements[k].value.trim());b.password=f.elements.password.value;b.latitude=+f.elements.latitude.value;b.longitude=+f.elements.longitude.value;
+  const regErr=msg=>{const b=$('#aerr');if(b){mount(b,html`<div class="err" role="alert">${msg}</div>`);b.scrollIntoView({behavior:'smooth',block:'center'})}toast(msg,true)};
+  if(!f.elements.latitude.value){regErr('Tap the map (or use your current location) so people can find you.');return}
+  if(!/^(?=.*[A-Za-z])(?=.*[0-9]).{12,72}$/.test(f.elements.password.value)){regErr('Password needs at least 12 characters with letters and numbers.');return}
+  const b={};['name','type','licenceNumber','email','password','publicPhone','emergencyPhone','address'].forEach(k=>b[k]=f.elements[k].value.trim());
+  b.password=f.elements.password.value;b.publicPhone=b.publicPhone.replace(/[\s\-()]/g,'');b.emergencyPhone=b.emergencyPhone.replace(/[\s\-()]/g,'');
+  b.latitude=+f.elements.latitude.value;b.longitude=+f.elements.longitude.value;
   try{await api('/api/auth/institution/register',{auth:false,body:b});
     mount($('#rbox'),html`<div class="center"><div style="font-size:3rem">✅</div><h2>Thank you. You are registered.</h2><p class="muted">An administrator will check your licence and verify your institution. You can log in now, and you will be able to act once you are verified.</p><a class="btn primary" href="#/login/institution">Log in</a></div>`)}catch(e){showErr(e)}});
 /* ============ DASHBOARD ============ */
