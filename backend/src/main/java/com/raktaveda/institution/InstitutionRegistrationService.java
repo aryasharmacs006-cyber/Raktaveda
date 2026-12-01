@@ -35,9 +35,9 @@ public class InstitutionRegistrationService {
     }
 
     public InstitutionRegisterResponse register(InstitutionRegisterDto dto) {
-        String publicPhone = PhoneNumbers.normalize(dto.publicPhone())
+        String publicPhone = PhoneNumbers.normalizeInstitution(dto.publicPhone())
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "PHONE_INVALID", "error.phone.invalid"));
-        String emergencyPhone = PhoneNumbers.normalize(dto.emergencyPhone())
+        String emergencyPhone = PhoneNumbers.normalizeInstitution(dto.emergencyPhone())
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "PHONE_INVALID", "error.phone.invalid"));
         if (dto.password().getBytes(StandardCharsets.UTF_8).length > 72) { // BCrypt reads at most 72 bytes
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "error.validation.failed");
