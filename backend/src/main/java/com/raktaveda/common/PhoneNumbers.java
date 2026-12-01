@@ -7,6 +7,7 @@ public final class PhoneNumbers {
 
     private static final Pattern E164 = Pattern.compile("^\\+[1-9][0-9]{7,14}$");
     private static final Pattern INDIAN_LOCAL = Pattern.compile("^[6-9][0-9]{9}$");
+    private static final Pattern INDIAN_STD_LANDLINE = Pattern.compile("^0[1-9][0-9]{9}$");
 
     private PhoneNumbers() {
     }
@@ -26,6 +27,23 @@ public final class PhoneNumbers {
             s = s.substring(1);
         }
         if (INDIAN_LOCAL.matcher(s).matches()) {
+            s = "+91" + s;
+        }
+        return E164.matcher(s).matches() ? Optional.of(s) : Optional.empty();
+    }
+
+    /**
+     * Like {@link #normalize(String)}, and also accepts 11-digit Indian STD landlines
+     * (for example 011-26588500 or 0755-2540000) for hospital and blood bank registration.
+     */
+    public static Optional<String> normalizeInstitution(String raw) {
+        if (raw == null) {
+            return Optional.empty();
+        }
+        String s = raw.replaceAll("[\\s\\-()]", "");
+        if (INDIAN_STD_LANDLINE.matcher(s).matches()) {
+            s = "+91" + s.substring(1);
+        } else if (INDIAN_LOCAL.matcher(s).matches()) {
             s = "+91" + s;
         }
         return E164.matcher(s).matches() ? Optional.of(s) : Optional.empty();
